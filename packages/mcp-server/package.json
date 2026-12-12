@@ -1,13 +1,13 @@
 {
   "name": "@subbunomula/tripwire-mcp-server",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
-    "@subbunomula/tripwire-core": "^0.4.7"
+    "@subbunomula/tripwire-core": "^0.4.8"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
