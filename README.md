@@ -4,13 +4,13 @@
 
 Tripwire is a deterministic, zero-noise behavioral diff and security guardrail for AI-assisted codebases across **VS Code, Cursor, Claude Code, Windsurf, and GitHub Pull Requests**.
 
-Unlike chatty AI code reviewers that leave style nitpicks on every PR, Tripwire parses Abstract Syntax Trees (ASTs) before and after a change—staying completely silent on safe refactors and alerting only when access control, route exposure, or destructive side-effects shift.
+Unlike chatty AI code reviewers that leave style nitpicks on every PR, Tripwire parses Abstract Syntax Trees (ASTs) before and after a change—staying silent on safe refactors and alerting only when access control, route exposure, or destructive side-effects shift.
 
 ---
 
 ## Why Tripwire?
 
-When an AI coding agent refactors an 800-line file and accidentally drops an admin check, Tripwire catches the exact behavioral shift:
+When an AI coding agent refactors a file and accidentally drops an admin check, Tripwire catches the exact behavioral shift:
 
 ```ts
 // Before (main)
@@ -33,16 +33,18 @@ app.post('/api/billing/refund', async (req, res) => {
      [Line 4] [MEDIUM] NEW_SENSITIVE_SINK: Sensitive operation 'db.users.delete' added inside 'POST /api/billing/refund'
 ```
 
-## Language & Framework Support
+## Polyglot Language & Framework Support (`v0.3`)
 
-| Ecosystem | Status | Supported Frameworks & Signals |
+Tripwire uses TypeScript's native compiler AST for JS/TS and WebAssembly Tree-sitter grammars (`web-tree-sitter`) for Java, C#, Go, Rust, and Python—requiring no C++ compilation or native bindings.
+
+| Ecosystem | Extensions | Supported Frameworks & Signals |
 | :--- | :--- | :--- |
-| **TypeScript / JavaScript** | ✅ Available (`v0.2`) | Express, Fastify, Hono, Next.js App Router, NestJS (`@UseGuards`), tRPC (`protectedProcedure`) |
-| **Java** | 🚧 Planned (`v0.3`) | Spring Boot (`@PreAuthorize`, `@Secured`, `@PostMapping`), JAX-RS (`@RolesAllowed`) |
-| **.NET (C#)** | 🚧 Planned (`v0.3`) | ASP.NET Core (`[Authorize]`, `RequireAuthorization`), Entity Framework `ExecuteDelete` |
-| **Go** | 🚧 Planned (`v0.3`) | Gin, Echo, Chi, `net/http` middleware, `database/sql`, `os/exec` |
-| **Rust** | 🚧 Planned (`v0.3`) | Axum, Actix-web extractors/guards, `sqlx`, `std::process::Command` |
-| **Python** | 🚧 Planned (`v0.3`) | FastAPI (`Depends`), Django (`@login_required`), Flask, `subprocess` / `eval` |
+| **TypeScript / JavaScript** | `.ts`, `.tsx`, `.js`, `.jsx` | Express, Fastify, Hono (`router.use`), Next.js App Router, NestJS (`@UseGuards`), tRPC (`protectedProcedure`) |
+| **Java** | `.java` | Spring Boot (`@PreAuthorize`, `@Secured`, `@PostMapping`), JAX-RS (`@RolesAllowed`), `deleteById` / `executeUpdate` |
+| **.NET (C#)** | `.cs` | ASP.NET Core (`[Authorize]`, `RequireAuthorization`, Minimal APIs), Entity Framework `ExecuteDelete` |
+| **Go** | `.go` | Gin, Echo, Chi, `net/http` middleware (`RequireAuth`, `JWTMiddleware`), `db.Exec`, `exec.Command` |
+| **Rust** | `.rs` | Actix-web (`#[get]`, `#[post]`), extractors/guards (`AuthUser`, `RequireAdmin`), `sqlx`, `Command::new` |
+| **Python** | `.py` | FastAPI (`Depends`), Django (`@login_required`), Flask, `subprocess` / `eval` |
 
 ### What Tripwire Catches
 * **`AUTH_GUARD_REMOVED` (`HIGH`):** Auth middleware, session checks, extractors, or decorators removed from an existing endpoint.
@@ -65,7 +67,7 @@ npm install && npm run build && npm test && npm run test:demo
 node packages/cli/dist/index.js check              # Scan working tree against HEAD
 node packages/cli/dist/index.js check --base main  # Scan branch diff against main
 node packages/cli/dist/index.js init               # Generate .tripwire.yml
-node packages/cli/dist/index.js demo               # Run built-in multi-framework demo
+node packages/cli/dist/index.js demo               # Run 6-language polyglot demo
 ```
 
 ## MCP Server (Claude Code / Cursor / Windsurf)
@@ -85,21 +87,21 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
 
 ## VS Code / Cursor / Windsurf Extension
 
-Package the extension into a `.vsix` file:
+Package the extension into a portable `.vsix` file (with bundled WASM grammars for all 6 languages):
 
 ```bash
 npm run package --workspace=tripwire-vscode
 ```
 
-Open the Command Palette → **Extensions: Install from VSIX...** → select `packages/vscode-ext/tripwire-vscode-0.2.0.vsix`. Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
+Open the Command Palette → **Extensions: Install from VSIX...** → select `packages/vscode-ext/tripwire-vscode-0.3.0.vsix`. Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
 
 ## GitHub Actions PR Gate
 
-Tripwire includes a self-hosting workflow at `.github/workflows/tripwire.yml` that runs `tripwire check --base origin/main` on every Pull Request, stays silent on clean diffs, and posts a single summary alert if a behavioral boundary shifts.
+Tripwire includes a self-hosting workflow at `.github/workflows/tripwire.yml` that runs `npm test` and `tripwire check --base origin/main` on every Pull Request, stays silent on clean diffs, and posts a single summary alert if a behavioral boundary shifts.
 
 ## Configuration (`.tripwire.yml`)
 
-Tripwire works with zero configuration out of the box. Run `tripwire init` to customize auth guards, sensitive sinks, or ignored paths:
+Run `tripwire init` to generate a starter `.tripwire.yml` for custom auth guards, sensitive sinks, or ignored paths:
 
 ```yaml
 customAuthGuards:
@@ -117,7 +119,7 @@ ignorePaths:
 
 ## Monorepo Architecture
 
-* `packages/core` (`@tripwire/core`) — Zero-native-dependency AST behavioral diff engine.
+* `packages/core` (`@tripwire/core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
 * `packages/cli` (`@tripwire/cli`) — Git diff scanner and CI exit-code gate.
 * `packages/mcp-server` (`@tripwire/mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
 * `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.

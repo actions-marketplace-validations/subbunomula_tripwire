@@ -20,11 +20,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install & Build Tripwire
+      - name: Install, Build & Test Tripwire
         run: |
-          npm install-scripts approve tree-sitter tree-sitter-typescript || true
           npm ci
           npm run build
+          npm test
 
       - name: Run Behavioral Diff against Base Branch
         id: scan

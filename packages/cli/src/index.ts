@@ -8,6 +8,8 @@ interface FileReport {
   deltas: BehavioralDelta[];
 }
 
+const SUPPORTED_EXT_REGEX = /\.(ts|tsx|js|jsx|java|cs|go|rs|py)$/;
+
 function runGit(cmd: string): string {
   try {
     return execSync(cmd, { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
@@ -16,12 +18,12 @@ function runGit(cmd: string): string {
   }
 }
 
-function getChangedTsFiles(baseRef: string, ignorePaths: string[]): string[] {
+function getChangedSourceFiles(baseRef: string, ignorePaths: string[]): string[] {
   const diffOutput = runGit(`git diff --name-only ${baseRef}`);
   const untracked = runGit(`git ls-files --others --exclude-standard`);
   const all = new Set([...diffOutput.split('\n'), ...untracked.split('\n')]);
   return Array.from(all).filter((f) => {
-    if (!f || !/\.(ts|tsx|js|jsx)$/.test(f)) return false;
+    if (!f || !SUPPORTED_EXT_REGEX.test(f)) return false;
     if (f.includes('node_modules') || f.includes('/dist/')) return false;
     if (ignorePaths.some((p) => f.startsWith(p))) return false;
     return true;
@@ -61,48 +63,49 @@ ignorePaths:
   console.log('✅ Created .tripwire.yml with default custom rule templates.');
 }
 
-function runDemo() {
-  const beforeFile = `
-// Express route
-app.post('/api/billing/refund', requireAdmin, async (req, res) => {
-  await stripe.refunds.create({ charge: req.body.chargeId });
-});
+async function runDemo() {
+  const samples = [
+    {
+      file: 'src/routes/billing.ts',
+      before: `app.post('/api/billing/refund', requireAdmin, async (req, res) => { await stripe.refunds.create(); });`,
+      after: `app.post('/api/billing/refund', async (req, res) => { await stripe.refunds.create(); await db.users.delete(); });`,
+    },
+    {
+      file: 'src/main/java/com/acme/BillingController.java',
+      before: `public class BillingController { @PreAuthorize("hasRole('ADMIN')") @PostMapping("/refund") public void refund() {} }`,
+      after: `public class BillingController { @PostMapping("/refund") public void refund() { userRepo.deleteById(1L); } }`,
+    },
+    {
+      file: 'Controllers/BillingController.cs',
+      before: `public class BillingController { [Authorize] [HttpPost("refund")] public void Refund() {} }`,
+      after: `public class BillingController { [HttpPost("refund")] public void Refund() { db.Users.ExecuteDelete(); } }`,
+    },
+    {
+      file: 'handlers/billing.go',
+      before: `func Register(r *gin.Engine) { r.POST("/refund", RequireAdmin, refundHandler) }`,
+      after: `func Register(r *gin.Engine) { r.POST("/refund", refundHandler) }`,
+    },
+    {
+      file: 'src/routes/billing.rs',
+      before: `#[post("/refund")] async fn refund(admin: RequireAdmin) {}`,
+      after: `#[post("/refund")] async fn refund() {}`,
+    },
+    {
+      file: 'app/routes/billing.py',
+      before: `@router.post("/refund")\nasync def refund(user = Depends(require_admin)):\n    pass`,
+      after: `@router.post("/refund")\nasync def refund():\n    await db.delete()`,
+    },
+  ];
 
-// Next.js App Router
-export async function DELETE(req: Request) {
-  const session = await getServerSession();
-  await db.project.delete({ where: { id: '123' } });
-}
+  const reports: FileReport[] = [];
+  for (const s of samples) {
+    reports.push({
+      file: s.file,
+      deltas: await diffBehavior(s.before, s.after, s.file),
+    });
+  }
 
-// tRPC Procedure
-export const userRouter = {
-  nukeAccount: protectedProcedure.mutation(async ({ ctx }) => {
-    await ctx.db.user.deleteMany();
-  }),
-};
-`;
-
-  const afterFile = `
-// Express route (auth removed + new delete sink)
-app.post('/api/billing/refund', async (req, res) => {
-  await stripe.refunds.create({ charge: req.body.chargeId });
-  await db.users.delete({ where: { id: req.body.userId } });
-});
-
-// Next.js App Router (getServerSession removed)
-export async function DELETE(req: Request) {
-  await db.project.delete({ where: { id: '123' } });
-}
-
-// tRPC Procedure (downgraded to publicProcedure)
-export const userRouter = {
-  nukeAccount: publicProcedure.mutation(async ({ ctx }) => {
-    await ctx.db.user.deleteMany();
-  }),
-};
-`;
-
-  printReports([{ file: 'demo/multi-framework.ts', deltas: diffBehavior(beforeFile, afterFile) }], false);
+  printReports(reports, false);
 }
 
 function printReports(reports: FileReport[], failOnHigh: boolean) {
@@ -133,31 +136,39 @@ function printReports(reports: FileReport[], failOnHigh: boolean) {
   }
 }
 
-const args = process.argv.slice(2);
-const command = args[0] || 'check';
+async function main() {
+  const args = process.argv.slice(2);
+  const command = args[0] || 'check';
 
-if (command === 'init') {
-  initConfig();
-} else if (command === 'demo') {
-  runDemo();
-} else if (command === 'check') {
-  const config = loadTripwireConfig();
-  const baseIdx = args.indexOf('--base');
-  const baseRef = baseIdx !== -1 && args[baseIdx + 1] ? args[baseIdx + 1] : 'HEAD';
-  const files = getChangedTsFiles(baseRef, config.ignorePaths);
+  if (command === 'init') {
+    initConfig();
+  } else if (command === 'demo') {
+    await runDemo();
+  } else if (command === 'check') {
+    const config = loadTripwireConfig();
+    const baseIdx = args.indexOf('--base');
+    const baseRef = baseIdx !== -1 && args[baseIdx + 1] ? args[baseIdx + 1] : 'HEAD';
+    const files = getChangedSourceFiles(baseRef, config.ignorePaths);
 
-  if (files.length === 0) {
-    console.log('✅ Tripwire: No modified JS/TS files to inspect.');
-    process.exit(0);
+    if (files.length === 0) {
+      console.log('✅ Tripwire: No modified source files to inspect.');
+      process.exit(0);
+    }
+
+    const reports: FileReport[] = [];
+    for (const file of files) {
+      const beforeCode = getFileAtRef(baseRef, file);
+      const afterCode = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
+      reports.push({ file, deltas: await diffBehavior(beforeCode, afterCode, file, config) });
+    }
+
+    printReports(reports, true);
+  } else {
+    console.log('Usage: tripwire [check [--base <ref>] | init | demo]');
   }
-
-  const reports: FileReport[] = files.map((file) => {
-    const beforeCode = getFileAtRef(baseRef, file);
-    const afterCode = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
-    return { file, deltas: diffBehavior(beforeCode, afterCode, config) };
-  });
-
-  printReports(reports, true);
-} else {
-  console.log('Usage: tripwire [check [--base <ref>] | init | demo]');
 }
+
+main().catch((err) => {
+  console.error('Tripwire CLI error:', err);
+  process.exit(1);
+});

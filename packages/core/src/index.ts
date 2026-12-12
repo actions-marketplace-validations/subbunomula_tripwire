@@ -1,6 +1,7 @@
 import * as ts from 'typescript';
 import * as fs from 'fs';
 import * as path from 'path';
+import { analyzeWithWasm, isWasmSupportedExtension } from './wasm-analyzer';
 
 export interface SignalOccurrence {
   name: string;
@@ -10,7 +11,7 @@ export interface SignalOccurrence {
 
 export interface RouteProfile {
   route: string;
-  framework: 'express' | 'nextjs' | 'nestjs' | 'trpc';
+  framework: string;
   line: number;
   authGuards: SignalOccurrence[];
   sensitiveSinks: SignalOccurrence[];
@@ -65,6 +66,7 @@ const DEFAULT_SINK_NAMES = [
 ];
 
 const EXPRESS_ROUTE_PATTERN = /^(?:app|router|server)\.(get|post|put|patch|delete)$/;
+const ROUTER_USE_PATTERN = /^(?:app|router|server)\.use$/;
 const NEXTJS_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const NESTJS_ROUTE_DECORATORS = new Set(['Get', 'Post', 'Put', 'Patch', 'Delete']);
 
@@ -122,11 +124,16 @@ function extractSubtreeSignals(
 
   function walk(node: ts.Node) {
     if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
-      const text = node.getText(sourceFile);
-      const match = text.match(authRegex);
-      if (match && !guardsMap.has(match[0])) {
-        const { line, column } = getLineAndCol(sourceFile, node.getStart(sourceFile));
-        guardsMap.set(match[0], { name: match[0], line, column });
+      // Avoid matching bare variable declaration names like `const auth = null`
+      const isVarDeclName =
+        node.parent && ts.isVariableDeclaration(node.parent) && node.parent.name === node;
+      if (!isVarDeclName) {
+        const text = node.getText(sourceFile);
+        const match = text.match(authRegex);
+        if (match && !guardsMap.has(match[0])) {
+          const { line, column } = getLineAndCol(sourceFile, node.getStart(sourceFile));
+          guardsMap.set(match[0], { name: match[0], line, column });
+        }
       }
     }
 
@@ -148,13 +155,28 @@ function extractSubtreeSignals(
   };
 }
 
-export function analyzeCode(sourceCode: string, config?: TripwireConfig): BehaviorProfile {
+export async function analyzeCode(
+  sourceCode: string,
+  filePath: string = 'file.tsx',
+  config?: TripwireConfig
+): Promise<BehaviorProfile> {
   const resolvedConfig = config || loadTripwireConfig();
+
+  // Route non-JS/TS languages (Java, C#, Go, Rust, Python) to WASM Tree-sitter
+  if (isWasmSupportedExtension(filePath)) {
+    return analyzeWithWasm(
+      sourceCode,
+      filePath,
+      resolvedConfig.customAuthGuards,
+      resolvedConfig.customSinks
+    );
+  }
+
   const authRegex = buildRegex([...DEFAULT_AUTH_NAMES, ...resolvedConfig.customAuthGuards]);
   const sinkRegex = buildRegex([...DEFAULT_SINK_NAMES, ...resolvedConfig.customSinks]);
 
   const sourceFile = ts.createSourceFile(
-    'file.tsx',
+    filePath,
     sourceCode,
     ts.ScriptTarget.Latest,
     true,
@@ -164,8 +186,19 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
   const routes: RouteProfile[] = [];
   const fileSignals = extractSubtreeSignals(sourceFile, sourceFile, authRegex, sinkRegex);
 
+  // Detect router-wide middleware: router.use(requireAuth)
+  const routerLevelGuards: SignalOccurrence[] = [];
+  ts.forEachChild(sourceFile, (node) => {
+    if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)) {
+      const fnText = node.expression.expression.getText(sourceFile);
+      if (ROUTER_USE_PATTERN.test(fnText)) {
+        const { guards } = extractSubtreeSignals(node.expression, sourceFile, authRegex, sinkRegex);
+        routerLevelGuards.push(...guards);
+      }
+    }
+  });
+
   function findRoutes(node: ts.Node, classGuards: SignalOccurrence[] = []) {
-    // 1. Express / Fastify / Hono: app.post('/path', guard, handler)
     if (ts.isCallExpression(node)) {
       const fnText = node.expression.getText(sourceFile);
       const methodMatch = fnText.match(EXPRESS_ROUTE_PATTERN);
@@ -175,11 +208,14 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
         if (ts.isStringLiteralLike(firstArg) && firstArg.text.startsWith('/')) {
           const { line } = getLineAndCol(sourceFile, node.getStart(sourceFile));
           const { guards, sinks } = extractSubtreeSignals(node, sourceFile, authRegex, sinkRegex);
+          const mergedGuards = Array.from(
+            new Map([...routerLevelGuards, ...guards].map((g) => [g.name, g])).values()
+          );
           routes.push({
             route: `${methodMatch[1].toUpperCase()} ${firstArg.text}`,
             framework: 'express',
             line,
-            authGuards: guards,
+            authGuards: mergedGuards,
             sensitiveSinks: sinks,
           });
           return;
@@ -187,7 +223,6 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
       }
     }
 
-    // 2. Next.js App Router: export async function POST(req) { ... }
     if (ts.isFunctionDeclaration(node) && node.name && NEXTJS_HTTP_METHODS.has(node.name.text)) {
       const isExported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
       if (isExported) {
@@ -204,7 +239,6 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
       }
     }
 
-    // 3. tRPC Procedure assignments: deleteUser: protectedProcedure.mutation(...)
     if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
       const initText = node.initializer.getText(sourceFile);
       if (/\b(publicProcedure|protectedProcedure|adminProcedure)\b/.test(initText)) {
@@ -221,7 +255,6 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
       }
     }
 
-    // 4. NestJS Controller & Route Decorators: @UseGuards(...) + @Post('refund')
     if (ts.isClassDeclaration(node)) {
       const decorators = ts.getDecorators(node) || [];
       let inheritedGuards: SignalOccurrence[] = [];
@@ -280,14 +313,19 @@ export function analyzeCode(sourceCode: string, config?: TripwireConfig): Behavi
   };
 }
 
-export function diffBehavior(
+export async function diffBehavior(
   beforeCode: string,
   afterCode: string,
-  config?: TripwireConfig
-): BehavioralDelta[] {
-  const resolvedConfig = config || loadTripwireConfig();
-  const before = analyzeCode(beforeCode, resolvedConfig);
-  const after = analyzeCode(afterCode, resolvedConfig);
+  filePathOrConfig?: string | TripwireConfig,
+  maybeConfig?: TripwireConfig
+): Promise<BehavioralDelta[]> {
+  const filePath = typeof filePathOrConfig === 'string' ? filePathOrConfig : 'file.tsx';
+  const resolvedConfig =
+    (typeof filePathOrConfig === 'object' ? filePathOrConfig : maybeConfig) ||
+    loadTripwireConfig();
+
+  const before = await analyzeCode(beforeCode, filePath, resolvedConfig);
+  const after = await analyzeCode(afterCode, filePath, resolvedConfig);
   const deltas: BehavioralDelta[] = [];
 
   const beforeRouteMap = new Map(before.routes.map((r) => [r.route, r]));

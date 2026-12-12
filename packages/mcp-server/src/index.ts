@@ -8,7 +8,7 @@ import {
 import { diffBehavior } from '@tripwire/core';
 
 const server = new Server(
-  { name: 'tripwire', version: '0.1.0' },
+  { name: 'tripwire', version: '0.3.0' },
   { capabilities: { tools: {} } }
 );
 
@@ -17,13 +17,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: 'verify_behavioral_diff',
       description:
-        'Checks before vs. after TypeScript/JavaScript code for dangerous behavioral shifts such as removed auth guards, newly exposed routes, or new destructive database/payment sinks. Call this after editing routes, middleware, or backend handlers.',
+        'Checks before vs. after code (TypeScript, JavaScript, Java, C#, Go, Rust, Python) for dangerous behavioral shifts such as removed auth guards, newly exposed routes, or new destructive sinks. Call this after editing routes, controllers, or backend handlers.',
       inputSchema: {
         type: 'object',
         properties: {
           filePath: {
             type: 'string',
-            description: 'Path of the file being modified',
+            description: 'Path of the file being modified (extension determines language parser)',
           },
           beforeCode: {
             type: 'string',
@@ -51,7 +51,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     afterCode: string;
   };
 
-  const deltas = diffBehavior(args.beforeCode || '', args.afterCode || '');
+  const deltas = await diffBehavior(
+    args.beforeCode || '',
+    args.afterCode || '',
+    args.filePath || 'file.ts'
+  );
 
   if (deltas.length === 0) {
     return {
@@ -65,7 +69,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 
   const report = deltas
-    .map((d) => `- [${d.severity}] ${d.type}: ${d.detail}`)
+    .map((d) => `- [Line ${d.line}] [${d.severity}] ${d.type}: ${d.detail}`)
     .join('\n');
 
   return {

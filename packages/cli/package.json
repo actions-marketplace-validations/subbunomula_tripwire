@@ -1,7 +1,10 @@
 {
   "name": "@tripwire/cli",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "main": "dist/index.js",
+  "bin": {
+    "tripwire": "./dist/index.js"
+  },
   "scripts": {
     "build": "tsc"
   },
@@ -9,6 +12,7 @@
     "@tripwire/core": "*"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
   }
 }

@@ -8,6 +8,11 @@ const SUPPORTED_LANGS = new Set([
   'typescriptreact',
   'javascript',
   'javascriptreact',
+  'java',
+  'csharp',
+  'go',
+  'rust',
+  'python',
 ]);
 
 let diagnosticCollection: vscode.DiagnosticCollection;
@@ -27,7 +32,6 @@ function getHeadVersion(filePath: string): string | null {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
   } catch {
-    // Either new untracked file or not a git repo
     return '';
   }
 }
@@ -44,7 +48,7 @@ function updateStatusBar(totalShifts: number) {
   }
 }
 
-function scanDocument(doc: vscode.TextDocument) {
+async function scanDocument(doc: vscode.TextDocument) {
   if (doc.uri.scheme !== 'file' || !SUPPORTED_LANGS.has(doc.languageId)) {
     return;
   }
@@ -57,7 +61,7 @@ function scanDocument(doc: vscode.TextDocument) {
   }
 
   const afterCode = doc.getText();
-  const deltas: BehavioralDelta[] = diffBehavior(beforeCode, afterCode);
+  const deltas: BehavioralDelta[] = await diffBehavior(beforeCode, afterCode, doc.uri.fsPath);
 
   const diagnostics: vscode.Diagnostic[] = deltas.map((delta) => {
     const lineIdx = Math.max(0, Math.min(delta.line - 1, doc.lineCount - 1));
@@ -92,38 +96,34 @@ export function activate(context: vscode.ExtensionContext) {
   statusBarItem.show();
   context.subscriptions.push(statusBarItem);
 
-  // Scan on every file save (Ctrl+S / Cmd+S)
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
-      scanDocument(doc);
+      void scanDocument(doc);
     })
   );
 
-  // Update status bar when switching tabs
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor) {
-        scanDocument(editor.document);
+        void scanDocument(editor.document);
       } else {
         updateStatusBar(0);
       }
     })
   );
 
-  // Register manual scan command
   context.subscriptions.push(
-    vscode.commands.registerCommand('tripwire.checkActiveFile', () => {
+    vscode.commands.registerCommand('tripwire.checkActiveFile', async () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) {
-        scanDocument(editor.document);
+        await scanDocument(editor.document);
         vscode.window.showInformationMessage('Tripwire: Active file scanned against HEAD.');
       }
     })
   );
 
-  // Scan currently open file on activation
   if (vscode.window.activeTextEditor) {
-    scanDocument(vscode.window.activeTextEditor.document);
+    void scanDocument(vscode.window.activeTextEditor.document);
   }
 }
 
