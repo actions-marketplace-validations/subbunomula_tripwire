@@ -3,14 +3,19 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { diffBehavior } from '@subbunomula/tripwire-core';
 
 const server = new Server(
-  { name: 'tripwire', version: '0.3.0' },
-  { capabilities: { tools: {} } }
+  { name: 'tripwire', version: '0.4.10' },
+  { capabilities: { tools: {}, resources: {}, prompts: {} } }
 );
+
+server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [] }));
+server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: [] }));
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
@@ -18,6 +23,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: 'verify_behavioral_diff',
       description:
         'Checks before vs. after code (TypeScript, JavaScript, Java, C#, Go, Rust, Python) for dangerous behavioral shifts such as removed auth guards, newly exposed routes, or new destructive sinks. Call this after editing routes, controllers, or backend handlers.',
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: {
         type: 'object',
         properties: {

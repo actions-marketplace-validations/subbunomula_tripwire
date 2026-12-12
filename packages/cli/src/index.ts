@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execSync } from 'child_process';
 import * as fs from 'fs';
-import { diffBehavior, loadTripwireConfig, BehavioralDelta } from '@subbunomula/tripwire-core';
+import { diffBehavior, loadTripwireConfig, isIgnoredFilePath, BehavioralDelta } from '@subbunomula/tripwire-core';
 
 interface FileReport {
   file: string;
@@ -18,14 +18,13 @@ function runGit(cmd: string): string {
   }
 }
 
-function getChangedSourceFiles(baseRef: string, ignorePaths: string[]): string[] {
+function getChangedSourceFiles(baseRef: string, ignorePaths: string[], includeTests: boolean): string[] {
   const diffOutput = runGit(`git diff --name-only ${baseRef}`);
   const untracked = runGit(`git ls-files --others --exclude-standard`);
   const all = new Set([...diffOutput.split('\n'), ...untracked.split('\n')]);
   return Array.from(all).filter((f) => {
     if (!f || !SUPPORTED_EXT_REGEX.test(f)) return false;
-    if (f.includes('node_modules') || f.includes('/dist/')) return false;
-    if (ignorePaths.some((p) => f.startsWith(p))) return false;
+    if (isIgnoredFilePath(f, ignorePaths, includeTests)) return false;
     return true;
   });
 }
@@ -146,9 +145,11 @@ async function main() {
     await runDemo();
   } else if (command === 'check') {
     const config = loadTripwireConfig();
+    const includeTests = args.includes('--include-tests') || Boolean(config.includeTests);
+    config.includeTests = includeTests;
     const baseIdx = args.indexOf('--base');
     const baseRef = baseIdx !== -1 && args[baseIdx + 1] ? args[baseIdx + 1] : 'HEAD';
-    const files = getChangedSourceFiles(baseRef, config.ignorePaths);
+    const files = getChangedSourceFiles(baseRef, config.ignorePaths, includeTests);
 
     if (files.length === 0) {
       console.log('✅ Tripwire: No modified source files to inspect.');
@@ -164,7 +165,7 @@ async function main() {
 
     printReports(reports, true);
   } else {
-    console.log('Usage: tripwire [check [--base <ref>] | init | demo]');
+    console.log('Usage: tripwire [check [--base <ref>] [--include-tests] | init | demo]');
   }
 }
 

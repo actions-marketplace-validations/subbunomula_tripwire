@@ -34,6 +34,33 @@ export interface TripwireConfig {
   customAuthGuards: string[];
   customSinks: string[];
   ignorePaths: string[];
+  includeTests?: boolean;
+}
+
+const DEFAULT_TEST_PATH_PATTERNS: RegExp[] = [
+  /(?:^|\/)(?:test|tests|__tests__|spec|specs|e2e|fixtures|docs_src)(?:\/|$)/i,
+  /_test\.(?:go|py|rs)$/i,
+  /(?:^|\/)test_[^/]+\.py$/i,
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/i,
+  /(?:Test|Tests|Spec)\.(?:java|cs)$/,
+];
+
+const DB_SINK_RECEIVER_RE = /\b(db|database|prisma|knex|mongoose|sequelize|typeorm|drizzle|repo|repository|collection|model|store|table|bucket|storage|users|orders|accounts|invoices|records|entities)\b/i;
+
+export function isIgnoredFilePath(
+  filePath: string,
+  customIgnorePaths: string[] = [],
+  includeTests: boolean = false
+): boolean {
+  const normalized = filePath.replace(/\\/g, "/");
+  if (normalized.includes("node_modules/") || normalized.includes("/dist/")) return true;
+  if (customIgnorePaths.some((p) => p && (normalized.startsWith(p) || normalized.includes(`/${p}`)))) {
+    return true;
+  }
+  if (!includeTests && DEFAULT_TEST_PATH_PATTERNS.some((re) => re.test(normalized))) {
+    return true;
+  }
+  return false;
 }
 
 const DEFAULT_AUTH_NAMES = [
@@ -140,8 +167,17 @@ function extractSubtreeSignals(
     if (ts.isCallExpression(node)) {
       const fnName = node.expression.getText(sourceFile);
       if (sinkRegex.test(fnName) && !sinksMap.has(fnName)) {
-        const { line, column } = getLineAndCol(sourceFile, node.getStart(sourceFile));
-        sinksMap.set(fnName, { name: fnName, line, column });
+        let isRelevantSink = true;
+        if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "delete") {
+          const receiverText = node.expression.expression.getText(sourceFile);
+          const firstArg = node.arguments[0];
+          const hasObjectFilterArg = Boolean(firstArg && ts.isObjectLiteralExpression(firstArg));
+          isRelevantSink = DB_SINK_RECEIVER_RE.test(receiverText) || hasObjectFilterArg;
+        }
+        if (isRelevantSink) {
+          const { line, column } = getLineAndCol(sourceFile, node.getStart(sourceFile));
+          sinksMap.set(fnName, { name: fnName, line, column });
+        }
       }
     }
 
@@ -323,6 +359,10 @@ export async function diffBehavior(
   const resolvedConfig =
     (typeof filePathOrConfig === 'object' ? filePathOrConfig : maybeConfig) ||
     loadTripwireConfig();
+
+  if (isIgnoredFilePath(filePath, resolvedConfig.ignorePaths, Boolean(resolvedConfig.includeTests))) {
+    return [];
+  }
 
   const before = await analyzeCode(beforeCode, filePath, resolvedConfig);
   const after = await analyzeCode(afterCode, filePath, resolvedConfig);
