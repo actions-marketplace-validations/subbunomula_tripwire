@@ -1,0 +1,23 @@
+name: Bug / False Positive Report
+description: Report a false positive, missed behavioral boundary, or CLI/MCP issue
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language / Ecosystem
+      options:
+        - TypeScript / JavaScript
+        - Python
+        - Go
+        - Java
+        - C# (.NET)
+        - Rust
+        - CLI / MCP Server / GitHub Action
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal Before / After Snippet
+      description: Paste the minimal diff that triggered a false positive or missed a boundary shift.
+    validations:
+      required: true
