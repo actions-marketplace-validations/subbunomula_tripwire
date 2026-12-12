@@ -18,7 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install, Build, Test & Package VSIX
         run: |
@@ -35,7 +34,7 @@ jobs:
 
       - name: Publish Packages to npm via Trusted Publishing (OIDC)
         run: |
-          npm publish --workspace=@subbunomula/tripwire-core --provenance --access public || true
-          npm publish --workspace=@subbunomula/tripwire-cli --provenance --access public || true
-          npm publish --workspace=@subbunomula/tripwire-mcp-server --provenance --access public || true
+          npm publish --workspace=@subbunomula/tripwire-core --provenance --access public
+          npm publish --workspace=@subbunomula/tripwire-cli --provenance --access public
+          npm publish --workspace=@subbunomula/tripwire-mcp-server --provenance --access public
           npm publish --workspace=@subbunomula/tripwire --provenance --access public || true
