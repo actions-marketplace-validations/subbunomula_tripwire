@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execSync } from 'child_process';
 import * as fs from 'fs';
-import { diffBehavior, BehavioralDelta } from '@tripwire/core';
+import { diffBehavior, loadTripwireConfig, BehavioralDelta } from '@tripwire/core';
 
 interface FileReport {
   file: string;
@@ -16,13 +16,16 @@ function runGit(cmd: string): string {
   }
 }
 
-function getChangedTsFiles(baseRef: string): string[] {
+function getChangedTsFiles(baseRef: string, ignorePaths: string[]): string[] {
   const diffOutput = runGit(`git diff --name-only ${baseRef}`);
   const untracked = runGit(`git ls-files --others --exclude-standard`);
   const all = new Set([...diffOutput.split('\n'), ...untracked.split('\n')]);
-  return Array.from(all).filter(
-    (f) => f && /\.(ts|tsx|js|jsx)$/.test(f) && !f.includes('node_modules') && !f.includes('/dist/')
-  );
+  return Array.from(all).filter((f) => {
+    if (!f || !/\.(ts|tsx|js|jsx)$/.test(f)) return false;
+    if (f.includes('node_modules') || f.includes('/dist/')) return false;
+    if (ignorePaths.some((p) => f.startsWith(p))) return false;
+    return true;
+  });
 }
 
 function getFileAtRef(ref: string, filePath: string): string {
@@ -32,25 +35,74 @@ function getFileAtRef(ref: string, filePath: string): string {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
   } catch {
-    return ''; // New file didn't exist at baseRef
+    return '';
   }
+}
+
+function initConfig() {
+  if (fs.existsSync('.tripwire.yml')) {
+    console.log('⚠️  .tripwire.yml already exists in this directory.');
+    return;
+  }
+  const template = `# Tripwire Behavioral Guardrail Configuration
+customAuthGuards:
+  - withTenantScope
+  - verifyOrgRole
+
+customSinks:
+  - billing.voidInvoice
+  - storage.deleteBucket
+
+ignorePaths:
+  - tests/
+  - __tests__/
+`;
+  fs.writeFileSync('.tripwire.yml', template, 'utf-8');
+  console.log('✅ Created .tripwire.yml with default custom rule templates.');
 }
 
 function runDemo() {
   const beforeFile = `
+// Express route
 app.post('/api/billing/refund', requireAdmin, async (req, res) => {
   await stripe.refunds.create({ charge: req.body.chargeId });
-  res.json({ ok: true });
 });
+
+// Next.js App Router
+export async function DELETE(req: Request) {
+  const session = await getServerSession();
+  await db.project.delete({ where: { id: '123' } });
+}
+
+// tRPC Procedure
+export const userRouter = {
+  nukeAccount: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.user.deleteMany();
+  }),
+};
 `;
+
   const afterFile = `
+// Express route (auth removed + new delete sink)
 app.post('/api/billing/refund', async (req, res) => {
   await stripe.refunds.create({ charge: req.body.chargeId });
   await db.users.delete({ where: { id: req.body.userId } });
-  res.json({ ok: true });
 });
+
+// Next.js App Router (getServerSession removed)
+export async function DELETE(req: Request) {
+  await db.project.delete({ where: { id: '123' } });
+}
+
+// tRPC Procedure (downgraded to publicProcedure)
+export const userRouter = {
+  nukeAccount: publicProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.user.deleteMany();
+  }),
+};
 `;
-  printReports([{ file: 'demo/billing.ts', deltas: diffBehavior(beforeFile, afterFile) }], false);
+
+  printReports([{ file: 'demo/multi-framework.ts', deltas: diffBehavior(beforeFile, afterFile) }], false);
 }
 
 function printReports(reports: FileReport[], failOnHigh: boolean) {
@@ -63,13 +115,15 @@ function printReports(reports: FileReport[], failOnHigh: boolean) {
 
   let hasHigh = false;
   const totalAlerts = triggered.reduce((sum, r) => sum + r.deltas.length, 0);
-  console.log(`🚨 Tripwire Triggered (${totalAlerts} boundary shift${totalAlerts > 1 ? 's' : ''} across ${triggered.length} file${triggered.length > 1 ? 's' : ''}):\n`);
+  console.log(
+    `🚨 Tripwire Triggered (${totalAlerts} boundary shift${totalAlerts > 1 ? 's' : ''} across ${triggered.length} file${triggered.length > 1 ? 's' : ''}):\n`
+  );
 
   for (const report of triggered) {
     console.log(`  📄 ${report.file}`);
     for (const d of report.deltas) {
       if (d.severity === 'HIGH') hasHigh = true;
-      console.log(`     [${d.severity}] ${d.type}: ${d.detail}`);
+      console.log(`     [Line ${d.line}] [${d.severity}] ${d.type}: ${d.detail}`);
     }
     console.log('');
   }
@@ -82,12 +136,15 @@ function printReports(reports: FileReport[], failOnHigh: boolean) {
 const args = process.argv.slice(2);
 const command = args[0] || 'check';
 
-if (command === 'demo') {
+if (command === 'init') {
+  initConfig();
+} else if (command === 'demo') {
   runDemo();
 } else if (command === 'check') {
+  const config = loadTripwireConfig();
   const baseIdx = args.indexOf('--base');
   const baseRef = baseIdx !== -1 && args[baseIdx + 1] ? args[baseIdx + 1] : 'HEAD';
-  const files = getChangedTsFiles(baseRef);
+  const files = getChangedTsFiles(baseRef, config.ignorePaths);
 
   if (files.length === 0) {
     console.log('✅ Tripwire: No modified JS/TS files to inspect.');
@@ -97,10 +154,10 @@ if (command === 'demo') {
   const reports: FileReport[] = files.map((file) => {
     const beforeCode = getFileAtRef(baseRef, file);
     const afterCode = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
-    return { file, deltas: diffBehavior(beforeCode, afterCode) };
+    return { file, deltas: diffBehavior(beforeCode, afterCode, config) };
   });
 
   printReports(reports, true);
 } else {
-  console.log('Usage: tripwire [check [--base <ref>] | demo]');
+  console.log('Usage: tripwire [check [--base <ref>] | init | demo]');
 }

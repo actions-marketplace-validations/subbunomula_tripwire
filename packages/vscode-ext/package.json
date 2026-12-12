@@ -2,8 +2,12 @@
   "name": "tripwire-vscode",
   "displayName": "Tripwire — Behavioral Diff Guardrail",
   "description": "Silent on clean diffs. Loud when auth guards disappear or dangerous sinks are introduced.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "subbunomula",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/subbunomula/tripwire.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -28,8 +32,8 @@
     ]
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
-    "package": "vsce package --no-dependencies"
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
   },
   "dependencies": {
     "@tripwire/core": "*"
