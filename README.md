@@ -80,10 +80,10 @@ jobs:
 ## CLI Usage (`npx` or Local)
 
 ```bash
-npx @subbunomula/tripwire check              # Scan working tree against HEAD
-npx @subbunomula/tripwire check --base main  # Scan branch diff against main
-npx @subbunomula/tripwire init               # Generate .tripwire.yml
-npx @subbunomula/tripwire demo               # Run 6-language polyglot demo
+npx @subbunomula/tripwire-cli check              # Scan working tree against HEAD
+npx @subbunomula/tripwire-cli check --base main  # Scan branch diff against main
+npx @subbunomula/tripwire-cli init               # Generate .tripwire.yml
+npx @subbunomula/tripwire-cli demo               # Run 6-language polyglot demo
 ```
 
 ## MCP Server (Claude Code / Cursor / Windsurf)
@@ -129,7 +129,7 @@ ignorePaths:
 
 * `packages/core` (`@subbunomula/tripwire-core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
 * `packages/cli` (`@subbunomula/tripwire-cli`) — Git diff scanner and CI exit-code gate.
-* `packages/tripwire` (`@subbunomula/tripwire`) — Zero-config `npx @subbunomula/tripwire` CLI entry point.
+* `packages/tripwire` (`@subbunomula/tripwire`) — Zero-config `npx @subbunomula/tripwire-cli` CLI entry point.
 * `packages/mcp-server` (`@subbunomula/tripwire-mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
 * `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
 
