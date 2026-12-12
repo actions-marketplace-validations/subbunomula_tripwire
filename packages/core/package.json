@@ -24,7 +24,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/subbunomula/tripwire.git",
-    "directory": "packages/core"
+    "url": "https://github.com/subbunomula/tripwire.git"
   }
 }
