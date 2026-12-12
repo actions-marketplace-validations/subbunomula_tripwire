@@ -33,20 +33,28 @@ app.post('/api/billing/refund', async (req, res) => {
      [Line 4] [MEDIUM] NEW_SENSITIVE_SINK: Sensitive operation 'db.users.delete' added inside 'POST /api/billing/refund'
 ```
 
-## Supported Frameworks & Signals
+## Language & Framework Support
 
-* **Frameworks:** Express / Fastify / Hono (`app.post`), Next.js App Router (`export async function POST`), NestJS (`@UseGuards`), and tRPC (`protectedProcedure` vs `publicProcedure`).
-* **Detects:**
-  * `AUTH_GUARD_REMOVED` (`HIGH`) — Auth middleware, session checks, or decorators removed from an existing endpoint.
-  * `NEW_ROUTE_EXPOSED` (`HIGH`) — New route added without any recognized auth guard.
-  * `NEW_SENSITIVE_SINK` (`MEDIUM`) — Destructive DB operations (`delete`, `deleteMany`, `drop`), payment calls (`refunds.create`, `transfers.create`), or shell/file execution (`exec`, `eval`, `writeFileSync`) introduced.
+| Ecosystem | Status | Supported Frameworks & Signals |
+| :--- | :--- | :--- |
+| **TypeScript / JavaScript** | ✅ Available (`v0.2`) | Express, Fastify, Hono, Next.js App Router, NestJS (`@UseGuards`), tRPC (`protectedProcedure`) |
+| **Java** | 🚧 Planned (`v0.3`) | Spring Boot (`@PreAuthorize`, `@Secured`, `@PostMapping`), JAX-RS (`@RolesAllowed`) |
+| **.NET (C#)** | 🚧 Planned (`v0.3`) | ASP.NET Core (`[Authorize]`, `RequireAuthorization`), Entity Framework `ExecuteDelete` |
+| **Go** | 🚧 Planned (`v0.3`) | Gin, Echo, Chi, `net/http` middleware, `database/sql`, `os/exec` |
+| **Rust** | 🚧 Planned (`v0.3`) | Axum, Actix-web extractors/guards, `sqlx`, `std::process::Command` |
+| **Python** | 🚧 Planned (`v0.3`) | FastAPI (`Depends`), Django (`@login_required`), Flask, `subprocess` / `eval` |
+
+### What Tripwire Catches
+* **`AUTH_GUARD_REMOVED` (`HIGH`):** Auth middleware, session checks, extractors, or decorators removed from an existing endpoint.
+* **`NEW_ROUTE_EXPOSED` (`HIGH`):** New route added without any recognized auth guard.
+* **`NEW_SENSITIVE_SINK` (`MEDIUM`):** Destructive DB mutations, payment actions, raw SQL execution, or shell/file execution calls introduced.
 
 ---
 
 ## Quickstart
 
 ```bash
-git clone https://github.com/subbunomula/tripwire.git
+git clone [https://github.com/subbunomula/tripwire.git](https://github.com/subbunomula/tripwire.git)
 cd tripwire
 npm install && npm run build && npm test && npm run test:demo
 ```
@@ -109,7 +117,7 @@ ignorePaths:
 
 ## Monorepo Architecture
 
-* `packages/core` (`@tripwire/core`) — Zero-native-dependency TypeScript AST behavioral diff engine.
+* `packages/core` (`@tripwire/core`) — Zero-native-dependency AST behavioral diff engine.
 * `packages/cli` (`@tripwire/cli`) — Git diff scanner and CI exit-code gate.
 * `packages/mcp-server` (`@tripwire/mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
 * `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
