@@ -1,10 +1,10 @@
 {
   "name": "@subbunomula/tripwire-core",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc && node -e \"const fs=require('fs'),p=require('path'),d=p.dirname(require.resolve('tree-sitter-wasms/package.json'));for(const f of ['tree-sitter-java.wasm','tree-sitter-c_sharp.wasm','tree-sitter-go.wasm','tree-sitter-rust.wasm','tree-sitter-python.wasm'])fs.copyFileSync(p.join(d,'out',f),p.join('dist',f))\""
   },
   "dependencies": {
     "typescript": "^5.7.2",

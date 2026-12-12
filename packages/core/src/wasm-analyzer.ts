@@ -122,16 +122,15 @@ const LANG_SPECS: Record<string, LanguageSpec> = {
 let parserInitialized = false;
 const loadedLanguages = new Map<string, any>();
 
-function resolveWasmPath(wasmFile: string): string {
-  const candidates = [
-    path.resolve(__dirname, wasmFile),
-    path.resolve(__dirname, "../../../node_modules/tree-sitter-wasms/out", wasmFile),
-    path.resolve(process.cwd(), "node_modules/tree-sitter-wasms/out", wasmFile),
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
-  throw new Error("Tripwire WASM grammar not found: " + wasmFile);
+function resolveWasmPath(filename: string): string {
+  const localBundled = path.resolve(__dirname, filename);
+  if (fs.existsSync(localBundled)) return localBundled;
+  try {
+    const pkgDir = path.dirname(require.resolve("tree-sitter-wasms/package.json"));
+    const resolved = path.join(pkgDir, "out", filename);
+    if (fs.existsSync(resolved)) return resolved;
+  } catch {}
+  throw new Error(`Tripwire WASM grammar not found: ${filename}`);
 }
 
 async function getLanguageParser(ext: string): Promise<{ parser: any; spec: LanguageSpec } | null> {
