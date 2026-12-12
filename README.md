@@ -1,16 +1,30 @@
 # ⚡ Tripwire
 
+[![CI](https://github.com/subbunomula/tripwire/actions/workflows/ci.yml/badge.svg)](https://github.com/subbunomula/tripwire/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@subbunomula/tripwire-cli?label=cli)](https://www.npmjs.com/package/@subbunomula/tripwire-cli)
+[![MCP Server](https://img.shields.io/npm/v/@subbunomula/tripwire-mcp-server?label=mcp-server)](https://www.npmjs.com/package/@subbunomula/tripwire-mcp-server)
+[![Official MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.subbunomula%2Ftripwire-blue)](https://registry.modelcontextprotocol.io)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **Invisible on clean diffs. Loud when behavior breaks.**
 
-Tripwire is a deterministic, zero-noise behavioral diff and security guardrail for AI-assisted codebases across **VS Code, Cursor, Claude Code, Windsurf, and GitHub Pull Requests**.
+Tripwire is a deterministic, zero-noise behavioral diff and security guardrail for AI-assisted codebases across **Claude Code, Cursor, Windsurf, VS Code, and GitHub Pull Requests**.
 
 Unlike chatty AI code reviewers that leave style nitpicks on every PR, Tripwire parses Abstract Syntax Trees (ASTs) before and after a change—staying silent on safe refactors and alerting only when access control, route exposure, or destructive side-effects shift.
 
 ---
 
+## Try It in 3 Seconds
+
+Run Tripwire on any local git repository with zero configuration or native build tools:
+
+```bash
+npx @subbunomula/tripwire-cli check --base HEAD~1
+```
+
 ## Why Tripwire?
 
-When an AI coding agent refactors a file and accidentally drops an admin check, Tripwire catches the exact behavioral shift:
+When an AI coding agent refactors a file and accidentally drops an admin check or sneaks in a destructive call, Tripwire catches the exact behavioral shift:
 
 ```ts
 // Before (main)
@@ -33,9 +47,9 @@ app.post('/api/billing/refund', async (req, res) => {
      [Line 4] [MEDIUM] NEW_SENSITIVE_SINK: Sensitive operation 'db.users.delete' added inside 'POST /api/billing/refund'
 ```
 
-## Polyglot Language & Framework Support (`v0.4`)
+## Polyglot Language & Framework Support
 
-Tripwire uses TypeScript's native compiler AST for JS/TS and WebAssembly Tree-sitter grammars (`web-tree-sitter`) for Java, C#, Go, Rust, and Python—requiring no C++ compilation or native bindings.
+Tripwire uses TypeScript's native compiler AST for JS/TS and bundled WebAssembly Tree-sitter grammars (`web-tree-sitter`) for Java, C#, Go, Rust, and Python—requiring no C++ compilation or native bindings.
 
 | Ecosystem | Extensions | Supported Frameworks & Signals |
 | :--- | :--- | :--- |
@@ -47,11 +61,32 @@ Tripwire uses TypeScript's native compiler AST for JS/TS and WebAssembly Tree-si
 | **Python** | `.py` | FastAPI (`Depends`), Django (`@login_required`), Flask, `subprocess` / `eval` |
 
 ### What Tripwire Catches
-* **`AUTH_GUARD_REMOVED` (`HIGH`):** Auth middleware, session checks, extractors, or decorators removed from an existing endpoint.
-* **`NEW_ROUTE_EXPOSED` (`HIGH`):** New route added without any recognized auth guard.
-* **`NEW_SENSITIVE_SINK` (`MEDIUM`):** Destructive DB mutations, payment actions, raw SQL execution, or shell/file execution calls introduced.
+- **`AUTH_GUARD_REMOVED` (`HIGH`):** Auth middleware, session checks, extractors, or decorators removed from an existing endpoint.
+- **`NEW_ROUTE_EXPOSED` (`HIGH`):** New route added without any recognized auth guard.
+- **`NEW_SENSITIVE_SINK` (`MEDIUM`):** Destructive DB mutations, payment actions, raw SQL execution, or shell/file execution calls introduced.
 
 ---
+
+## MCP Server (Claude Code / Cursor / Windsurf)
+
+Tripwire is published in the **Official MCP Registry** as `io.github.subbunomula/tripwire` (`@subbunomula/tripwire-mcp-server`). It exposes two read-only tools (`check_behavioral_diff` and `scan_code_snippet`) so coding agents pre-flight their own changes before committing:
+
+**Claude Code (1-line install):**
+```bash
+claude mcp add tripwire -- npx -y @subbunomula/tripwire-mcp-server
+```
+
+**Cursor / Windsurf (`.cursor/mcp.json` or MCP settings):**
+```json
+{
+  "mcpServers": {
+    "tripwire": {
+      "command": "npx",
+      "args": ["-y", "@subbunomula/tripwire-mcp-server"]
+    }
+  }
+}
+```
 
 ## Add to Any GitHub Repo in 3 Lines (GitHub Action)
 
@@ -74,7 +109,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.4.8
+      - uses: subbunomula/tripwire@v0.4.10
 ```
 
 ## CLI Usage (`npx` or Local)
@@ -86,30 +121,15 @@ npx @subbunomula/tripwire-cli init               # Generate .tripwire.yml
 npx @subbunomula/tripwire-cli demo               # Run 6-language polyglot demo
 ```
 
-## MCP Server (Claude Code / Cursor / Windsurf)
-
-Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding agents verify their own edits before finishing:
-
-```json
-{
-  "mcpServers": {
-    "tripwire": {
-      "command": "npx",
-      "args": ["-y", "@subbunomula/tripwire-mcp-server"]
-    }
-  }
-}
-```
-
 ## VS Code / Cursor / Windsurf Extension
 
-Download `tripwire-vscode-0.4.8.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
+Download `tripwire-vscode-0.4.10.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
-Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
+Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️  Tripwire: Armed`).
 
 ## Configuration (`.tripwire.yml`)
 
-Run `tripwire init` to generate a starter `.tripwire.yml` for custom auth guards, sensitive sinks, or ignored paths:
+Run `npx @subbunomula/tripwire-cli init` to generate a starter `.tripwire.yml` for custom auth guards, sensitive sinks, or ignored paths:
 
 ```yaml
 customAuthGuards:
@@ -127,11 +147,10 @@ ignorePaths:
 
 ## Monorepo Architecture
 
-* `packages/core` (`@subbunomula/tripwire-core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
-* `packages/cli` (`@subbunomula/tripwire-cli`) — Git diff scanner and CI exit-code gate.
-* `packages/tripwire` (`@subbunomula/tripwire`) — Zero-config `npx @subbunomula/tripwire-cli` CLI entry point.
-* `packages/mcp-server` (`@subbunomula/tripwire-mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
-* `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
+- `packages/core` (`@subbunomula/tripwire-core`) — Polyglot TypeScript + bundled WASM Tree-sitter AST behavioral diff engine.
+- `packages/cli` (`@subbunomula/tripwire-cli`) — Zero-config `npx` git diff scanner and CI exit-code gate.
+- `packages/mcp-server` (`@subbunomula/tripwire-mcp-server`) — Model Context Protocol `stdio` server (`check_behavioral_diff`, `scan_code_snippet`).
+- `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
 
 ## License
 
