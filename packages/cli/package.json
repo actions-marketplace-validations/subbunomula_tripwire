@@ -1,0 +1,14 @@
+{
+  "name": "@tripwire/cli",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@tripwire/core": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
