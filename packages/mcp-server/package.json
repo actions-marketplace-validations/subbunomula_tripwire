@@ -1,6 +1,6 @@
 {
   "name": "@subbunomula/tripwire-mcp-server",
-  "version": "0.4.10",
+  "version": "0.4.11",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc"
@@ -25,5 +25,6 @@
     "type": "git",
     "url": "git+https://github.com/subbunomula/tripwire.git",
     "directory": "packages/mcp-server"
-  }
+  },
+  "mcpName": "io.github.subbunomula/tripwire"
 }
