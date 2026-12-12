@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.4.2
+      - uses: subbunomula/tripwire@v0.4.8
 ```
 
 ## CLI Usage (`npx` or Local)
@@ -103,7 +103,7 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
 
 ## VS Code / Cursor / Windsurf Extension
 
-Download `tripwire-vscode-0.4.2.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
+Download `tripwire-vscode-0.4.8.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
 Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
 
