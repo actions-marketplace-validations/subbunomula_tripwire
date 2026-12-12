@@ -1,2 +1,2 @@
 #!/usr/bin/env node
-require("@tripwire/cli/dist/index.js");
+require("@subbunomula/tripwire-cli/dist/index.js");

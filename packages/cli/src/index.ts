@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execSync } from 'child_process';
 import * as fs from 'fs';
-import { diffBehavior, loadTripwireConfig, BehavioralDelta } from '@tripwire/core';
+import { diffBehavior, loadTripwireConfig, BehavioralDelta } from '@subbunomula/tripwire-core';
 
 interface FileReport {
   file: string;

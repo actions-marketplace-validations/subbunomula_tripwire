@@ -74,16 +74,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.4.0
+      - uses: subbunomula/tripwire@v0.4.2
 ```
 
 ## CLI Usage (`npx` or Local)
 
 ```bash
-npx tripwire check              # Scan working tree against HEAD
-npx tripwire check --base main  # Scan branch diff against main
-npx tripwire init               # Generate .tripwire.yml
-npx tripwire demo               # Run 6-language polyglot demo
+npx @subbunomula/tripwire check              # Scan working tree against HEAD
+npx @subbunomula/tripwire check --base main  # Scan branch diff against main
+npx @subbunomula/tripwire init               # Generate .tripwire.yml
+npx @subbunomula/tripwire demo               # Run 6-language polyglot demo
 ```
 
 ## MCP Server (Claude Code / Cursor / Windsurf)
@@ -95,7 +95,7 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
   "mcpServers": {
     "tripwire": {
       "command": "npx",
-      "args": ["-y", "@tripwire/mcp-server"]
+      "args": ["-y", "@subbunomula/tripwire-mcp-server"]
     }
   }
 }
@@ -103,7 +103,7 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
 
 ## VS Code / Cursor / Windsurf Extension
 
-Download `tripwire-vscode-0.4.0.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
+Download `tripwire-vscode-0.4.2.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
 Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
 
@@ -127,10 +127,10 @@ ignorePaths:
 
 ## Monorepo Architecture
 
-* `packages/core` (`@tripwire/core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
-* `packages/cli` (`@tripwire/cli`) — Git diff scanner and CI exit-code gate.
-* `packages/tripwire` (`tripwire`) — Zero-config `npx tripwire` CLI entry point.
-* `packages/mcp-server` (`@tripwire/mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
+* `packages/core` (`@subbunomula/tripwire-core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
+* `packages/cli` (`@subbunomula/tripwire-cli`) — Git diff scanner and CI exit-code gate.
+* `packages/tripwire` (`@subbunomula/tripwire`) — Zero-config `npx @subbunomula/tripwire` CLI entry point.
+* `packages/mcp-server` (`@subbunomula/tripwire-mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
 * `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
 
 ## License

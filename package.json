@@ -5,8 +5,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@tripwire/core && npm run build --workspace=@tripwire/cli && npm run build --workspace=@tripwire/mcp-server && npm run build --workspace=tripwire-vscode",
-    "test": "node --test packages/core/test/core.test.js",
+    "build": "npm run build --workspace=@subbunomula/tripwire-core && npm run build --workspace=@subbunomula/tripwire-cli && npm run build --workspace=@subbunomula/tripwire-mcp-server && npm run build --workspace=tripwire-vscode",
+    "test": "node --test packages/core/test/*.test.js",
     "tripwire": "node packages/cli/dist/index.js",
     "test:demo": "node packages/cli/dist/index.js demo"
   }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
-import { diffBehavior, BehavioralDelta } from '@tripwire/core';
+import { diffBehavior, BehavioralDelta } from '@subbunomula/tripwire-core';
 
 const SUPPORTED_LANGS = new Set([
   'typescript',

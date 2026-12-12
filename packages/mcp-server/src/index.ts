@@ -5,7 +5,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { diffBehavior } from '@tripwire/core';
+import { diffBehavior } from '@subbunomula/tripwire-core';
 
 const server = new Server(
   { name: 'tripwire', version: '0.3.0' },
