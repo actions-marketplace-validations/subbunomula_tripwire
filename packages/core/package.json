@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/core",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -13,5 +13,18 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0"
+  },
+  "description": "Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/subbunomula/tripwire.git",
+    "directory": "packages/core"
   }
 }

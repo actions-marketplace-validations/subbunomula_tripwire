@@ -1,0 +1,72 @@
+name: "Tripwire Behavioral Guardrail"
+description: "Deterministic, zero-noise AST diff guardrail that alerts only when auth guards disappear, routes are exposed, or destructive sinks are added."
+branding:
+  icon: "shield"
+  color: "red"
+inputs:
+  base-ref:
+    description: "Git base ref to compare against (defaults to PR base branch or HEAD~1)"
+    required: false
+    default: ""
+  comment-on-pr:
+    description: "Post a PR comment when behavioral boundary shifts are detected"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Build Tripwire Engine
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts
+        npm run build --workspace=@tripwire/core
+        npm run build --workspace=@tripwire/cli
+
+    - name: Run Behavioral Diff Scan
+      id: scan
+      shell: bash
+      continue-on-error: true
+      run: |
+        BASE="${{ inputs.base-ref }}"
+        if [ -z "$BASE" ]; then
+          if [ -n "${{ github.base_ref }}" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="HEAD~1"
+          fi
+        fi
+        OUTPUT=$(node "${{ github.action_path }}/packages/cli/dist/index.js" check --base "$BASE")
+        EXIT_CODE=$?
+        echo "$OUTPUT"
+        echo "exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
+        {
+          echo "report<<EOF"
+          echo "$OUTPUT"
+          echo "EOF"
+        } >> $GITHUB_OUTPUT
+
+    - name: Comment on PR When Triggered
+      if: steps.scan.outputs.exit_code != '0' && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const body = `### 🚨 Tripwire Behavioral Alert\n\`\`\`text\n${process.env.REPORT}\n\`\`\``;
+          await github.rest.issues.createComment({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+            body,
+          });
+      env:
+        REPORT: ${{ steps.scan.outputs.report }}
+
+    - name: Enforce Gate
+      if: steps.scan.outputs.exit_code != '0'
+      shell: bash
+      run: exit 1

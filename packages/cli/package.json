@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "main": "dist/index.js",
   "bin": {
     "tripwire": "./dist/index.js"
@@ -9,10 +9,23 @@
     "build": "tsc"
   },
   "dependencies": {
-    "@tripwire/core": "*"
+    "@tripwire/core": "^0.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
+  },
+  "description": "Git diff scanner and CI gate for Tripwire behavioral guardrails.",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/subbunomula/tripwire.git",
+    "directory": "packages/cli"
   }
 }

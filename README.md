@@ -33,7 +33,7 @@ app.post('/api/billing/refund', async (req, res) => {
      [Line 4] [MEDIUM] NEW_SENSITIVE_SINK: Sensitive operation 'db.users.delete' added inside 'POST /api/billing/refund'
 ```
 
-## Polyglot Language & Framework Support (`v0.3`)
+## Polyglot Language & Framework Support (`v0.4`)
 
 Tripwire uses TypeScript's native compiler AST for JS/TS and WebAssembly Tree-sitter grammars (`web-tree-sitter`) for Java, C#, Go, Rust, and Python—requiring no C++ compilation or native bindings.
 
@@ -53,21 +53,37 @@ Tripwire uses TypeScript's native compiler AST for JS/TS and WebAssembly Tree-si
 
 ---
 
-## Quickstart
+## Add to Any GitHub Repo in 3 Lines (GitHub Action)
 
-```bash
-git clone [https://github.com/subbunomula/tripwire.git](https://github.com/subbunomula/tripwire.git)
-cd tripwire
-npm install && npm run build && npm test && npm run test:demo
+Drop this workflow into `.github/workflows/tripwire.yml` in any repository—no cloning or setup required:
+
+```yaml
+name: Tripwire Guardrail
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  tripwire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subbunomula/tripwire@v0.4.0
 ```
 
-## CLI Usage
+## CLI Usage (`npx` or Local)
 
 ```bash
-node packages/cli/dist/index.js check              # Scan working tree against HEAD
-node packages/cli/dist/index.js check --base main  # Scan branch diff against main
-node packages/cli/dist/index.js init               # Generate .tripwire.yml
-node packages/cli/dist/index.js demo               # Run 6-language polyglot demo
+npx tripwire check              # Scan working tree against HEAD
+npx tripwire check --base main  # Scan branch diff against main
+npx tripwire init               # Generate .tripwire.yml
+npx tripwire demo               # Run 6-language polyglot demo
 ```
 
 ## MCP Server (Claude Code / Cursor / Windsurf)
@@ -78,8 +94,8 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
 {
   "mcpServers": {
     "tripwire": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/tripwire/packages/mcp-server/dist/index.js"]
+      "command": "npx",
+      "args": ["-y", "@tripwire/mcp-server"]
     }
   }
 }
@@ -87,17 +103,9 @@ Register Tripwire in `.cursor/mcp.json` or your Claude Code MCP config so coding
 
 ## VS Code / Cursor / Windsurf Extension
 
-Package the extension into a portable `.vsix` file (with bundled WASM grammars for all 6 languages):
+Download `tripwire-vscode-0.4.0.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
-```bash
-npm run package --workspace=tripwire-vscode
-```
-
-Open the Command Palette → **Extensions: Install from VSIX...** → select `packages/vscode-ext/tripwire-vscode-0.3.0.vsix`. Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
-
-## GitHub Actions PR Gate
-
-Tripwire includes a self-hosting workflow at `.github/workflows/tripwire.yml` that runs `npm test` and `tripwire check --base origin/main` on every Pull Request, stays silent on clean diffs, and posts a single summary alert if a behavioral boundary shifts.
+Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️ Tripwire: Armed`).
 
 ## Configuration (`.tripwire.yml`)
 
@@ -121,6 +129,7 @@ ignorePaths:
 
 * `packages/core` (`@tripwire/core`) — Polyglot TypeScript + WASM Tree-sitter AST behavioral diff engine.
 * `packages/cli` (`@tripwire/cli`) — Git diff scanner and CI exit-code gate.
+* `packages/tripwire` (`tripwire`) — Zero-config `npx tripwire` CLI entry point.
 * `packages/mcp-server` (`@tripwire/mcp-server`) — Model Context Protocol `stdio` server (`verify_behavioral_diff`).
 * `packages/vscode-ext` (`tripwire-vscode`) — Inline editor diagnostics and status bar integration.
 

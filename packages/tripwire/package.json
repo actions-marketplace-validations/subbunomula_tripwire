@@ -1,0 +1,23 @@
+{
+  "name": "tripwire",
+  "version": "0.4.0",
+  "description": "Deterministic, zero-noise polyglot behavioral diff and security guardrail for AI-assisted codebases.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/subbunomula/tripwire.git",
+    "directory": "packages/tripwire"
+  },
+  "bin": {
+    "tripwire": "./bin/tripwire.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@tripwire/cli": "^0.4.0"
+  }
+}
