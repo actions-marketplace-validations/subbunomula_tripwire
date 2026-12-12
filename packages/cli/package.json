@@ -1,15 +1,15 @@
 {
   "name": "@subbunomula/tripwire-cli",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "main": "dist/index.js",
   "bin": {
-    "tripwire": "./dist/index.js"
+    "tripwire-cli": "./dist/index.js"
   },
   "scripts": {
     "build": "tsc"
   },
   "dependencies": {
-    "@subbunomula/tripwire-core": "^0.4.2"
+    "@subbunomula/tripwire-core": "^0.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
