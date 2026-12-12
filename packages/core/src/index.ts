@@ -1,10 +1,16 @@
 import Parser from 'tree-sitter';
 import TypeScript from 'tree-sitter-typescript';
 
-export interface BehaviorProfile {
-  routes: string[];
+export interface RouteProfile {
+  route: string;
   authGuards: string[];
   sensitiveSinks: string[];
+}
+
+export interface BehaviorProfile {
+  routes: RouteProfile[];
+  fileAuthGuards: string[];
+  fileSensitiveSinks: string[];
 }
 
 export interface BehavioralDelta {
@@ -15,51 +21,71 @@ export interface BehavioralDelta {
 
 const AUTH_PATTERNS = /\b(requireAuth|requireAdmin|checkAuth|verifyToken|isAuthenticated|protect|guard)\b/;
 const SINK_PATTERNS = /\b(delete|deleteMany|drop|truncate|refunds\.create|transfers\.create|exec|eval|writeFileSync)\b/;
-const ROUTE_PATTERNS = /\.(get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]/;
+const ROUTE_CALL_PATTERN = /^(?:app|router)\.(get|post|put|patch|delete)$/;
 
-export function analyzeCode(sourceCode: string): BehaviorProfile {
-  const parser = new Parser();
-  parser.setLanguage(TypeScript.typescript as any);
-  const tree = parser.parse(sourceCode);
-
-  const routes = new Set<string>();
-  const authGuards = new Set<string>();
-  const sensitiveSinks = new Set<string>();
+function extractSubtreeSignals(root: Parser.SyntaxNode): { guards: string[]; sinks: string[] } {
+  const guards = new Set<string>();
+  const sinks = new Set<string>();
 
   function walk(node: Parser.SyntaxNode) {
-    // 1. Detect auth guards passed as middleware arguments OR called as functions
     if (node.type === 'identifier' || node.type === 'member_expression') {
       const match = node.text.match(AUTH_PATTERNS);
-      if (match) {
-        authGuards.add(match[0]);
-      }
+      if (match) guards.add(match[0]);
     }
-
-    // 2. Detect HTTP routes and sensitive execution sinks
     if (node.type === 'call_expression') {
-      const routeMatch = node.text.match(ROUTE_PATTERNS);
-      if (routeMatch) {
-        routes.add(`${routeMatch[1].toUpperCase()} ${routeMatch[2]}`);
-      }
-
       const fnName = node.childForFieldName('function')?.text || '';
-      if (SINK_PATTERNS.test(fnName)) {
-        sensitiveSinks.add(fnName);
-      }
+      if (SINK_PATTERNS.test(fnName)) sinks.add(fnName);
     }
-
     for (let i = 0; i < node.childCount; i++) {
       const child = node.child(i);
       if (child) walk(child);
     }
   }
 
-  walk(tree.rootNode);
+  walk(root);
+  return { guards: Array.from(guards), sinks: Array.from(sinks) };
+}
+
+export function analyzeCode(sourceCode: string): BehaviorProfile {
+  const parser = new Parser();
+  parser.setLanguage(TypeScript.typescript as any);
+  const tree = parser.parse(sourceCode);
+
+  const routes: RouteProfile[] = [];
+  const fileSignals = extractSubtreeSignals(tree.rootNode);
+
+  function findRoutes(node: Parser.SyntaxNode) {
+    if (node.type === 'call_expression') {
+      const fnText = node.childForFieldName('function')?.text || '';
+      const methodMatch = fnText.match(ROUTE_CALL_PATTERN);
+      const argsNode = node.childForFieldName('arguments');
+
+      if (methodMatch && argsNode && argsNode.namedChildCount > 0) {
+        const firstArg = argsNode.namedChild(0)?.text.replace(/['"`]/g, '') || '';
+        if (firstArg.startsWith('/')) {
+          const { guards, sinks } = extractSubtreeSignals(argsNode);
+          routes.push({
+            route: `${methodMatch[1].toUpperCase()} ${firstArg}`,
+            authGuards: guards,
+            sensitiveSinks: sinks,
+          });
+          return; // Route subtree already inspected
+        }
+      }
+    }
+
+    for (let i = 0; i < node.childCount; i++) {
+      const child = node.child(i);
+      if (child) findRoutes(child);
+    }
+  }
+
+  findRoutes(tree.rootNode);
 
   return {
-    routes: Array.from(routes),
-    authGuards: Array.from(authGuards),
-    sensitiveSinks: Array.from(sensitiveSinks),
+    routes,
+    fileAuthGuards: fileSignals.guards,
+    fileSensitiveSinks: fileSignals.sinks,
   };
 }
 
@@ -68,33 +94,69 @@ export function diffBehavior(beforeCode: string, afterCode: string): BehavioralD
   const after = analyzeCode(afterCode);
   const deltas: BehavioralDelta[] = [];
 
-  for (const guard of before.authGuards) {
-    if (!after.authGuards.includes(guard)) {
-      deltas.push({
-        severity: 'HIGH',
-        type: 'AUTH_GUARD_REMOVED',
-        detail: `Auth guard '${guard}' was removed (routes affected: ${after.routes.join(', ') || 'module scope'})`,
-      });
+  const beforeRouteMap = new Map(before.routes.map((r) => [r.route, r]));
+
+  for (const afterRoute of after.routes) {
+    const prevRoute = beforeRouteMap.get(afterRoute.route);
+
+    if (!prevRoute) {
+      if (afterRoute.authGuards.length === 0) {
+        deltas.push({
+          severity: 'HIGH',
+          type: 'NEW_ROUTE_EXPOSED',
+          detail: `New route '${afterRoute.route}' added without any detected auth guard`,
+        });
+      }
+      for (const sink of afterRoute.sensitiveSinks) {
+        deltas.push({
+          severity: 'MEDIUM',
+          type: 'NEW_SENSITIVE_SINK',
+          detail: `New route '${afterRoute.route}' invokes sensitive operation '${sink}'`,
+        });
+      }
+      continue;
+    }
+
+    for (const guard of prevRoute.authGuards) {
+      if (!afterRoute.authGuards.includes(guard)) {
+        deltas.push({
+          severity: 'HIGH',
+          type: 'AUTH_GUARD_REMOVED',
+          detail: `Auth guard '${guard}' was removed from '${afterRoute.route}'`,
+        });
+      }
+    }
+
+    for (const sink of afterRoute.sensitiveSinks) {
+      if (!prevRoute.sensitiveSinks.includes(sink)) {
+        deltas.push({
+          severity: 'MEDIUM',
+          type: 'NEW_SENSITIVE_SINK',
+          detail: `Sensitive operation '${sink}' added inside '${afterRoute.route}'`,
+        });
+      }
     }
   }
 
-  for (const sink of after.sensitiveSinks) {
-    if (!before.sensitiveSinks.includes(sink)) {
-      deltas.push({
-        severity: 'MEDIUM',
-        type: 'NEW_SENSITIVE_SINK',
-        detail: `New sensitive operation introduced: '${sink}'`,
-      });
+  // Fallback for non-route service/helper files
+  if (before.routes.length === 0 && after.routes.length === 0) {
+    for (const guard of before.fileAuthGuards) {
+      if (!after.fileAuthGuards.includes(guard)) {
+        deltas.push({
+          severity: 'HIGH',
+          type: 'AUTH_GUARD_REMOVED',
+          detail: `Auth guard '${guard}' was removed from module`,
+        });
+      }
     }
-  }
-
-  for (const route of after.routes) {
-    if (!before.routes.includes(route) && after.authGuards.length === 0) {
-      deltas.push({
-        severity: 'HIGH',
-        type: 'NEW_ROUTE_EXPOSED',
-        detail: `New route '${route}' added without any detected auth guard`,
-      });
+    for (const sink of after.fileSensitiveSinks) {
+      if (!before.fileSensitiveSinks.includes(sink)) {
+        deltas.push({
+          severity: 'MEDIUM',
+          type: 'NEW_SENSITIVE_SINK',
+          detail: `New sensitive operation introduced: '${sink}'`,
+        });
+      }
     }
   }
 
