@@ -1,12 +1,16 @@
 {
   "name": "@subbunomula/tripwire-core",
-  "version": "0.4.3",
+  "version": "0.4.6",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc"
   },
-  "dependencies": {},
+  "dependencies": {
+    "typescript": "^5.7.2",
+    "web-tree-sitter": "^0.24.7",
+    "tree-sitter-wasms": "^0.1.12"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0"
   },
