@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "io.github.subbunomula/tripwire",
-  "description": "AST-based pre-flight guardrail MCP server that blocks AI coding agents from crossing destructive database, shell, payment, secret-leak, or unauthorized network boundaries before commit.",
+  "description": "AST pre-flight guardrail blocking destructive DB, shell, payment, and secret boundaries.",
   "repository": {
     "url": "https://github.com/subbunomula/tripwire",
     "source": "github"
