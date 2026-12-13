@@ -9,7 +9,7 @@
     "directory": "packages/tripwire"
   },
   "bin": {
-    "tripwire": "./bin/tripwire.js"
+    "tripwire": "bin/tripwire.js"
   },
   "files": [
     "bin"
