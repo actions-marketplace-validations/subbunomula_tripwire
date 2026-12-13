@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          registry-url: "https://registry.npmjs.org"
       - name: Install, Build, Test & Package VSIX
         run: |
           npm ci
@@ -28,7 +29,9 @@ jobs:
         with:
           generate_release_notes: true
           files: packages/vscode-ext/*.vsix
-      - name: Publish New Package Versions to npm (OIDC)
+      - name: Publish New Package Versions to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for pkg in @subbunomula/tripwire-core @subbunomula/tripwire-cli @subbunomula/tripwire-mcp-server; do
             VER=$(node -p "require('./packages/' + '$pkg'.split('/')[1].replace('tripwire-','') + '/package.json').version")
