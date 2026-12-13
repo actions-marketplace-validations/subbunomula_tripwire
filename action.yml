@@ -25,8 +25,8 @@ runs:
       working-directory: ${{ github.action_path }}
       run: |
         npm ci --ignore-scripts
-        npm run build --workspace=@tripwire/core
-        npm run build --workspace=@tripwire/cli
+        npm run build --workspace=@subbunomula/tripwire-core
+        npm run build --workspace=@subbunomula/tripwire-cli
 
     - name: Run Behavioral Diff Scan
       id: scan
