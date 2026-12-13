@@ -14,26 +14,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
       - name: Install, Build, Test & Package VSIX
         run: |
           npm ci
           npm run build
           npm test
           npm run package --workspace=tripwire-vscode
-
       - name: Create GitHub Release with VSIX
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: packages/vscode-ext/*.vsix
-
-      - name: Publish Packages to npm via Trusted Publishing (OIDC)
+      - name: Publish New Package Versions to npm (OIDC)
         run: |
-          npm publish --workspace=@subbunomula/tripwire-core --provenance --access public
-          npm publish --workspace=@subbunomula/tripwire-cli --provenance --access public
-          npm publish --workspace=@subbunomula/tripwire-mcp-server --provenance --access public
+          for pkg in @subbunomula/tripwire-core @subbunomula/tripwire-cli @subbunomula/tripwire-mcp-server; do
+            VER=$(node -p "require('./packages/' + '$pkg'.split('/')[1].replace('tripwire-','') + '/package.json').version")
+            npm view "$pkg@$VER" version >/dev/null 2>&1 || npm publish --workspace="$pkg" --provenance --access public
+          done
