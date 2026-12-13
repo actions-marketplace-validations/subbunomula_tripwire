@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 import { execSync } from 'child_process';
 import * as fs from 'fs';
-import { diffBehavior, loadTripwireConfig, isIgnoredFilePath, BehavioralDelta } from '@subbunomula/tripwire-core';
-
-interface FileReport {
-  file: string;
-  deltas: BehavioralDelta[];
-}
+import * as path from 'path';
+import { diffBehavior, loadTripwireConfig, isIgnoredFilePath } from '@subbunomula/tripwire-core';
+import { buildSarifLog, FileReport } from './sarif';
 
 const SUPPORTED_EXT_REGEX = /\.(ts|tsx|js|jsx|java|cs|go|rs|py)$/;
+
+function getCliVersion(): string {
+  try {
+    const pkgPath = path.resolve(__dirname, '../package.json');
+    return JSON.parse(fs.readFileSync(pkgPath, 'utf-8')).version || '0.5.0';
+  } catch {
+    return '0.5.0';
+  }
+}
 
 function runGit(cmd: string): string {
   try {
@@ -47,22 +53,22 @@ function initConfig() {
   }
   const template = `# Tripwire Behavioral Guardrail Configuration
 customAuthGuards:
-  - withTenantScope
-  - verifyOrgRole
+- withTenantScope
+- verifyOrgRole
 
 customSinks:
-  - billing.voidInvoice
-  - storage.deleteBucket
+- billing.voidInvoice
+- storage.deleteBucket
 
 ignorePaths:
-  - tests/
-  - __tests__/
+- tests/
+- __tests__/
 `;
   fs.writeFileSync('.tripwire.yml', template, 'utf-8');
   console.log('✅ Created .tripwire.yml with default custom rule templates.');
 }
 
-async function runDemo() {
+async function runDemo(format: string, outputPath?: string) {
   const samples = [
     {
       file: 'src/routes/billing.ts',
@@ -104,10 +110,23 @@ async function runDemo() {
     });
   }
 
-  printReports(reports, false);
+  emitReports(reports, false, format, outputPath);
 }
 
-function printReports(reports: FileReport[], failOnHigh: boolean) {
+function emitReports(reports: FileReport[], failOnHigh: boolean, format: string, outputPath?: string) {
+  if (format === 'sarif') {
+    const sarif = JSON.stringify(buildSarifLog(reports, { toolVersion: getCliVersion() }), null, 2);
+    if (outputPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+      fs.writeFileSync(outputPath, sarif + '\n', 'utf-8');
+    } else {
+      process.stdout.write(sarif + '\n');
+      const hasHigh = reports.some((r) => r.deltas.some((d) => d.severity === 'HIGH'));
+      if (failOnHigh && hasHigh) process.exit(1);
+      return;
+    }
+  }
+
   const triggered = reports.filter((r) => r.deltas.length > 0);
 
   if (triggered.length === 0) {
@@ -139,10 +158,20 @@ async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || 'check';
 
+  const formatIdx = args.indexOf('--format');
+  const format = formatIdx !== -1 && args[formatIdx + 1] ? args[formatIdx + 1].toLowerCase() : 'text';
+  if (format !== 'text' && format !== 'sarif') {
+    console.error(`Unsupported format '${format}'. Supported formats: text, sarif`);
+    process.exit(1);
+  }
+
+  const outputIdx = args.indexOf('--output');
+  const outputPath = outputIdx !== -1 && args[outputIdx + 1] ? args[outputIdx + 1] : undefined;
+
   if (command === 'init') {
     initConfig();
   } else if (command === 'demo') {
-    await runDemo();
+    await runDemo(format, outputPath);
   } else if (command === 'check') {
     const config = loadTripwireConfig();
     const includeTests = args.includes('--include-tests') || Boolean(config.includeTests);
@@ -152,6 +181,16 @@ async function main() {
     const files = getChangedSourceFiles(baseRef, config.ignorePaths, includeTests);
 
     if (files.length === 0) {
+      if (format === 'sarif') {
+        const emptySarif = JSON.stringify(buildSarifLog([], { toolVersion: getCliVersion() }), null, 2);
+        if (outputPath) {
+          fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+          fs.writeFileSync(outputPath, emptySarif + '\n', 'utf-8');
+        } else {
+          process.stdout.write(emptySarif + '\n');
+          process.exit(0);
+        }
+      }
       console.log('✅ Tripwire: No modified source files to inspect.');
       process.exit(0);
     }
@@ -163,9 +202,9 @@ async function main() {
       reports.push({ file, deltas: await diffBehavior(beforeCode, afterCode, file, config) });
     }
 
-    printReports(reports, true);
+    emitReports(reports, true, format, outputPath);
   } else {
-    console.log('Usage: tripwire [check [--base <ref>] [--include-tests] | init | demo]');
+    console.log('Usage: tripwire [check [--base <ref>] [--include-tests] [--format text|sarif] [--output <file>] | init | demo]');
   }
 }
 

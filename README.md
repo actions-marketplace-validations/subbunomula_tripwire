@@ -102,6 +102,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  security-events: write
 
 jobs:
   tripwire:
@@ -110,21 +111,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.4.11
+      - uses: subbunomula/tripwire@v0.5.0
+        with:
+          upload-sarif: "true" # Optional: surfaces alerts in GitHub Security -> Code scanning
 ```
 
 ## CLI Usage (`npx` or Local)
 
 ```bash
-npx @subbunomula/tripwire-cli check              # Scan working tree against HEAD
-npx @subbunomula/tripwire-cli check --base main  # Scan branch diff against main
-npx @subbunomula/tripwire-cli init               # Generate .tripwire.yml
-npx @subbunomula/tripwire-cli demo               # Run 6-language polyglot demo
+npx @subbunomula/tripwire-cli check                                         # Scan working tree against HEAD
+npx @subbunomula/tripwire-cli check --base main                             # Scan branch diff against main
+npx @subbunomula/tripwire-cli check --format sarif --output tripwire.sarif  # Export SARIF v2.1.0 for GitHub Code Scanning
+npx @subbunomula/tripwire-cli init                                          # Generate .tripwire.yml
+npx @subbunomula/tripwire-cli demo                                          # Run 6-language polyglot demo
 ```
 
 ## VS Code / Cursor / Windsurf Extension
 
-Download `tripwire-vscode-0.4.11.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
+Download `tripwire-vscode-0.5.0.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
 Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️  Tripwire: Armed`).
 
