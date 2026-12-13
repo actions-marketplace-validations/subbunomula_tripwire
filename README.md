@@ -5,6 +5,7 @@
 [![MCP Server](https://img.shields.io/npm/v/@subbunomula/tripwire-mcp-server?label=mcp-server)](https://www.npmjs.com/package/@subbunomula/tripwire-mcp-server)
 [![Official MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.subbunomula%2Ftripwire-blue)](https://registry.modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![subbunomula/tripwire MCP server](https://glama.ai/mcp/servers/subbunomula/tripwire/badges/score.svg)](https://glama.ai/mcp/servers/subbunomula/tripwire)
 
 **Invisible on clean diffs. Loud when behavior breaks.**
 
