@@ -1,0 +1,17 @@
+name: Rule / Framework Request
+description: Propose a new web framework, auth guard, or sensitive sink
+labels: ["enhancement"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language / Framework
+      placeholder: e.g., Python / FastAPI or Go / Gin
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal Before / After Code Example
+    validations:
+      required: true
