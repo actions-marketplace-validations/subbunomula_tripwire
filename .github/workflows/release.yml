@@ -31,7 +31,8 @@ jobs:
       - name: Publish New Package Versions to npm
         run: |
           npm install -g npm@latest
-          for pkg in @subbunomula/tripwire-core @subbunomula/tripwire-cli @subbunomula/tripwire-mcp-server; do
-            VER=$(node -p "require('./packages/' + '$pkg'.split('/')[1].replace('tripwire-','') + '/package.json').version")
-            npm view "$pkg@$VER" version >/dev/null 2>&1 || npm publish --workspace="$pkg" --provenance --access public
+          for dir in packages/core packages/cli packages/mcp-server; do
+            PKG=$(node -p "require('./$dir/package.json').name")
+            VER=$(node -p "require('./$dir/package.json').version")
+            npm view "$PKG@$VER" version >/dev/null 2>&1 || npm publish "./$dir" --provenance --access public
           done
