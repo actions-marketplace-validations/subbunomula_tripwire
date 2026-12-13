@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
-    "@subbunomula/tripwire-core": "^0.4.10"
+    "@subbunomula/tripwire-core": "^0.4.11"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

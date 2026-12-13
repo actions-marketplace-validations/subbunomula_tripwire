@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.4.10
+      - uses: subbunomula/tripwire@v0.4.11
 ```
 
 ## CLI Usage (`npx` or Local)
@@ -123,7 +123,7 @@ npx @subbunomula/tripwire-cli demo               # Run 6-language polyglot demo
 
 ## VS Code / Cursor / Windsurf Extension
 
-Download `tripwire-vscode-0.4.10.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
+Download `tripwire-vscode-0.4.11.vsix` from the [GitHub Releases](https://github.com/subbunomula/tripwire/releases) page (or build locally with `npm run package --workspace=tripwire-vscode`), then open the Command Palette → **Extensions: Install from VSIX...**.
 
 Tripwire scans active files against `git HEAD` on every save (`Ctrl+S` / `Cmd+S`), underlines risky lines inline, and updates the status bar (`🛡️  Tripwire: Armed`).
 
