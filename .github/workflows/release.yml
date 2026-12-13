@@ -36,3 +36,13 @@ jobs:
             VER=$(node -p "require('./$dir/package.json').version")
             npm view "$PKG@$VER" version >/dev/null 2>&1 || npm publish "./$dir" --provenance --access public
           done
+      - name: Publish to Official MCP Registry
+        run: |
+          VER=$(node -p "require('./server.json').version")
+          if curl -fsSL "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.subbunomula%2Ftripwire/versions/$VER" >/dev/null 2>&1; then
+            echo "MCP Registry already has version $VER, skipping."
+          else
+            curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz mcp-publisher
+            ./mcp-publisher login github-oidc
+            ./mcp-publisher publish
+          fi
