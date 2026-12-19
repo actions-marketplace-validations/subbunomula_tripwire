@@ -1,6 +1,6 @@
 {
   "name": "@subbunomula/tripwire-cli",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "main": "dist/index.js",
   "bin": {
     "tripwire": "./dist/index.js",
