@@ -53,16 +53,16 @@ function initConfig() {
   }
   const template = `# Tripwire Behavioral Guardrail Configuration
 customAuthGuards:
-- withTenantScope
-- verifyOrgRole
+  - withTenantScope
+  - verifyOrgRole
 
 customSinks:
-- billing.voidInvoice
-- storage.deleteBucket
+  - billing.voidInvoice
+  - storage.deleteBucket
 
 ignorePaths:
-- tests/
-- __tests__/
+  - tests/
+  - __tests__/
 `;
   fs.writeFileSync('.tripwire.yml', template, 'utf-8');
   console.log('✅ Created .tripwire.yml with default custom rule templates.');
