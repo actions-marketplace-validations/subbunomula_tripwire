@@ -1,5 +1,5 @@
 name: "Tripwire Behavioral Guardrail"
-description: "Deterministic, zero-noise AST diff guardrail that alerts only when auth guards disappear, routes are exposed, or destructive sinks are added."
+description: "Deterministic polyglot AST diff guardrail & SARIF scanner that blocks removed auth guards and unsafe sinks."
 branding:
   icon: "shield"
   color: "red"
