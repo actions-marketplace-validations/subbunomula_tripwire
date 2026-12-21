@@ -65,6 +65,7 @@ Tripwire uses TypeScript's native compiler AST for JS/TS and bundled WebAssembly
 - **`AUTH_GUARD_REMOVED` (`HIGH`):** Auth middleware, session checks, extractors, or decorators removed from an existing endpoint.
 - **`NEW_ROUTE_EXPOSED` (`HIGH`):** New route added without any recognized auth guard.
 - **`NEW_SENSITIVE_SINK` (`MEDIUM`):** Destructive DB mutations, payment actions, raw SQL execution, or shell/file execution calls introduced.
+- **Effective Guard Set Modeling (`handler ∪ class ∪ router`):** Evaluates scoped guards per route so removing a class-level decorator (e.g., `@UseGuards`), dropping router middleware (`adminRouter.use(...)`), or moving an unchanged handler to an unprotected router group all trigger `AUTH_GUARD_REMOVED` with provenance (`scope`, `ownerName`, `sourceLine`).
 
 ---
 
@@ -111,7 +112,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: subbunomula/tripwire@v0.5.0
+      - uses: subbunomula/tripwire@v0.6.0
         with:
           upload-sarif: "true" # Optional: surfaces alerts in GitHub Security -> Code scanning
 ```
