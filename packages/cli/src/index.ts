@@ -10,9 +10,9 @@ const SUPPORTED_EXT_REGEX = /\.(ts|tsx|js|jsx|java|cs|go|rs|py)$/;
 function getCliVersion(): string {
   try {
     const pkgPath = path.resolve(__dirname, '../package.json');
-    return JSON.parse(fs.readFileSync(pkgPath, 'utf-8')).version || '0.5.0';
+    return JSON.parse(fs.readFileSync(pkgPath, 'utf-8')).version || '0.6.0';
   } catch {
-    return '0.5.0';
+    return '0.6.0';
   }
 }
 
@@ -121,10 +121,10 @@ function emitReports(reports: FileReport[], failOnHigh: boolean, format: string,
       fs.writeFileSync(outputPath, sarif + '\n', 'utf-8');
     } else {
       process.stdout.write(sarif + '\n');
-      const hasHigh = reports.some((r) => r.deltas.some((d) => d.severity === 'HIGH'));
-      if (failOnHigh && hasHigh) process.exit(1);
-      return;
     }
+    const hasHigh = reports.some((r) => r.deltas.some((d) => d.severity === 'HIGH'));
+    if (failOnHigh && hasHigh) process.exit(1);
+    return;
   }
 
   const triggered = reports.filter((r) => r.deltas.length > 0);
@@ -188,8 +188,8 @@ async function main() {
           fs.writeFileSync(outputPath, emptySarif + '\n', 'utf-8');
         } else {
           process.stdout.write(emptySarif + '\n');
-          process.exit(0);
         }
+        process.exit(0);
       }
       console.log('✅ Tripwire: No modified source files to inspect.');
       process.exit(0);

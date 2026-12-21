@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          registry-url: "https://registry.npmjs.org"
       - name: Install, Build, Test & Package VSIX
         run: |
           npm ci
@@ -29,12 +30,14 @@ jobs:
           generate_release_notes: true
           files: packages/vscode-ext/*.vsix
       - name: Publish New Package Versions to npm
+        env:
+          NODE_AUTH_TOKEN: ""
         run: |
           npm install -g npm@latest
           for dir in packages/core packages/cli packages/mcp-server; do
             PKG=$(node -p "require('./$dir/package.json').name")
             VER=$(node -p "require('./$dir/package.json').version")
-            npm view "$PKG@$VER" version >/dev/null 2>&1 || npm publish "./$dir" --provenance --access public
+            npm view "$PKG@$VER" version >/dev/null 2>&1 || npm publish "./$dir" --provenance --access public --registry=https://registry.npmjs.org --userconfig=/dev/null
           done
       - name: Publish to Official MCP Registry
         run: |

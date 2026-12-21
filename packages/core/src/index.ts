@@ -3,10 +3,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { analyzeWithWasm, isWasmSupportedExtension } from './wasm-analyzer';
 
+export type GuardScope = 'handler' | 'class' | 'router';
+
 export interface SignalOccurrence {
   name: string;
   line: number;
   column: number;
+  scope?: GuardScope;
+  ownerName?: string;
+  sourceLine?: number;
 }
 
 export interface RouteProfile {
@@ -15,6 +20,7 @@ export interface RouteProfile {
   line: number;
   authGuards: SignalOccurrence[];
   sensitiveSinks: SignalOccurrence[];
+  handlerName?: string;
 }
 
 export interface BehaviorProfile {
@@ -28,6 +34,9 @@ export interface BehavioralDelta {
   type: 'AUTH_GUARD_REMOVED' | 'NEW_SENSITIVE_SINK' | 'NEW_ROUTE_EXPOSED';
   detail: string;
   line: number;
+  scope?: GuardScope;
+  ownerName?: string;
+  sourceLine?: number;
 }
 
 export interface TripwireConfig {
@@ -92,8 +101,8 @@ const DEFAULT_SINK_NAMES = [
   'writeFileSync',
 ];
 
-const EXPRESS_ROUTE_PATTERN = /^(?:app|router|server)\.(get|post|put|patch|delete)$/;
-const ROUTER_USE_PATTERN = /^(?:app|router|server)\.use$/;
+const EXPRESS_ROUTE_PATTERN = /^([a-zA-Z_$][\w$]*)\.(get|post|put|patch|delete)$/;
+const ROUTER_USE_PATTERN = /^([a-zA-Z_$][\w$]*)\.use$/;
 const NEXTJS_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const NESTJS_ROUTE_DECORATORS = new Set(['Get', 'Post', 'Put', 'Patch', 'Delete']);
 
@@ -222,14 +231,24 @@ export async function analyzeCode(
   const routes: RouteProfile[] = [];
   const fileSignals = extractSubtreeSignals(sourceFile, sourceFile, authRegex, sinkRegex);
 
-  // Detect router-wide middleware: router.use(requireAuth)
-  const routerLevelGuards: SignalOccurrence[] = [];
+  // Detect per-router middleware: adminRouter.use(requireAdmin)
+  const routerGuardsByName = new Map<string, SignalOccurrence[]>();
   ts.forEachChild(sourceFile, (node) => {
     if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)) {
       const fnText = node.expression.expression.getText(sourceFile);
-      if (ROUTER_USE_PATTERN.test(fnText)) {
+      const useMatch = fnText.match(ROUTER_USE_PATTERN);
+      if (useMatch) {
+        const routerName = useMatch[1];
+        const { line: useLine } = getLineAndCol(sourceFile, node.expression.getStart(sourceFile));
         const { guards } = extractSubtreeSignals(node.expression, sourceFile, authRegex, sinkRegex);
-        routerLevelGuards.push(...guards);
+        const scoped = guards.map((g) => ({
+          ...g,
+          scope: 'router' as const,
+          ownerName: routerName,
+          sourceLine: useLine,
+        }));
+        const existing = routerGuardsByName.get(routerName) || [];
+        routerGuardsByName.set(routerName, [...existing, ...scoped]);
       }
     }
   });
@@ -240,19 +259,27 @@ export async function analyzeCode(
       const methodMatch = fnText.match(EXPRESS_ROUTE_PATTERN);
 
       if (methodMatch && node.arguments.length > 0) {
+        const routerName = methodMatch[1];
         const firstArg = node.arguments[0];
         if (ts.isStringLiteralLike(firstArg) && firstArg.text.startsWith('/')) {
           const { line } = getLineAndCol(sourceFile, node.getStart(sourceFile));
           const { guards, sinks } = extractSubtreeSignals(node, sourceFile, authRegex, sinkRegex);
+          const inheritedRouterGuards = routerGuardsByName.get(routerName) || [];
+          const handlerGuards = guards.map((g) => ({ ...g, scope: 'handler' as const }));
           const mergedGuards = Array.from(
-            new Map([...routerLevelGuards, ...guards].map((g) => [g.name, g])).values()
+            new Map([...inheritedRouterGuards, ...handlerGuards].map((g) => [g.name, g])).values()
           );
+
+          const lastArg = node.arguments[node.arguments.length - 1];
+          const handlerName = lastArg && ts.isIdentifier(lastArg) ? lastArg.text : undefined;
+
           routes.push({
-            route: `${methodMatch[1].toUpperCase()} ${firstArg.text}`,
+            route: `${methodMatch[2].toUpperCase()} ${firstArg.text}`,
             framework: 'express',
             line,
             authGuards: mergedGuards,
             sensitiveSinks: sinks,
+            handlerName,
           });
           return;
         }
@@ -268,8 +295,9 @@ export async function analyzeCode(
           route: `NEXTJS ${node.name.text}`,
           framework: 'nextjs',
           line,
-          authGuards: guards,
+          authGuards: guards.map((g) => ({ ...g, scope: 'handler' as const })),
           sensitiveSinks: sinks,
+          handlerName: node.name.text,
         });
         return;
       }
@@ -284,19 +312,29 @@ export async function analyzeCode(
           route: `TRPC ${node.name.text}`,
           framework: 'trpc',
           line,
-          authGuards: guards,
+          authGuards: guards.map((g) => ({ ...g, scope: 'handler' as const })),
           sensitiveSinks: sinks,
+          handlerName: node.name.text,
         });
         return;
       }
     }
 
     if (ts.isClassDeclaration(node)) {
+      const className = node.name?.text;
       const decorators = ts.getDecorators(node) || [];
       let inheritedGuards: SignalOccurrence[] = [];
       for (const dec of decorators) {
+        const { line: decLine } = getLineAndCol(sourceFile, dec.getStart(sourceFile));
         const { guards } = extractSubtreeSignals(dec, sourceFile, authRegex, sinkRegex);
-        inheritedGuards = inheritedGuards.concat(guards);
+        inheritedGuards = inheritedGuards.concat(
+          guards.map((g) => ({
+            ...g,
+            scope: 'class' as const,
+            ownerName: className,
+            sourceLine: decLine,
+          }))
+        );
       }
       ts.forEachChild(node, (child) => findRoutes(child, inheritedGuards));
       return;
@@ -317,14 +355,17 @@ export async function analyzeCode(
           }
         }
         const { guards } = extractSubtreeSignals(dec, sourceFile, authRegex, sinkRegex);
-        methodGuards = methodGuards.concat(guards);
+        methodGuards = methodGuards.concat(
+          guards.map((g) => ({ ...g, scope: 'handler' as const }))
+        );
       }
 
       if (routeDecorator) {
         const { line } = getLineAndCol(sourceFile, node.getStart(sourceFile));
         const { guards, sinks } = extractSubtreeSignals(node, sourceFile, authRegex, sinkRegex);
+        const bodyGuards = guards.map((g) => ({ ...g, scope: 'handler' as const }));
         const mergedGuards = Array.from(
-          new Map([...methodGuards, ...guards].map((g) => [g.name, g])).values()
+          new Map([...methodGuards, ...bodyGuards].map((g) => [g.name, g])).values()
         );
         routes.push({
           route: `NESTJS ${routeDecorator.method} ${routeDecorator.subPath}`,
@@ -332,6 +373,7 @@ export async function analyzeCode(
           line,
           authGuards: mergedGuards,
           sensitiveSinks: sinks,
+          handlerName: node.name.text,
         });
         return;
       }
@@ -369,9 +411,14 @@ export async function diffBehavior(
   const deltas: BehavioralDelta[] = [];
 
   const beforeRouteMap = new Map(before.routes.map((r) => [r.route, r]));
+  const beforeByHandler = new Map(
+    before.routes.filter((r) => r.handlerName).map((r) => [r.handlerName!, r])
+  );
 
   for (const afterRoute of after.routes) {
-    const prevRoute = beforeRouteMap.get(afterRoute.route);
+    const prevRoute =
+      beforeRouteMap.get(afterRoute.route) ||
+      (afterRoute.handlerName ? beforeByHandler.get(afterRoute.handlerName) : undefined);
     const afterGuardNames = new Set(afterRoute.authGuards.map((g) => g.name));
     const prevSinkNames = new Set(prevRoute ? prevRoute.sensitiveSinks.map((s) => s.name) : []);
 
@@ -402,6 +449,9 @@ export async function diffBehavior(
           type: 'AUTH_GUARD_REMOVED',
           detail: `Auth guard '${guard.name}' was removed from '${afterRoute.route}'`,
           line: afterRoute.line,
+          ...(guard.scope ? { scope: guard.scope } : {}),
+          ...(guard.ownerName ? { ownerName: guard.ownerName } : {}),
+          ...(guard.sourceLine ? { sourceLine: guard.sourceLine } : {}),
         });
       }
     }
